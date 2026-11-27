@@ -64,10 +64,24 @@ cd "$SRC"
 
 VERSION=$(/usr/bin/python3 -c "import json;print(json.load(open('version.json'))['version'])")
 echo "▶ בונה את גרסה $VERSION (Release) — זה לוקח כמה דקות…"
-xcodebuild -project Maskoret.xcodeproj -scheme MaskoretiOS \
+LOG="$(mktemp)"
+if ! xcodebuild -project Maskoret.xcodeproj -scheme MaskoretiOS \
   -configuration Release -destination "platform=iOS,id=$UDID" \
   -derivedDataPath "$BUILD_DIR" -allowProvisioningUpdates \
-  -skipMacroValidation -skipPackagePluginValidation -quiet build
+  -skipMacroValidation -skipPackagePluginValidation -quiet build >"$LOG" 2>&1; then
+  grep -E "error:|BUILD FAILED" "$LOG" | head -5 || true
+  if grep -qE "No Account for Team|No profiles for|valid credentials" "$LOG"; then
+    TEAM=$(grep -m1 'DEVELOPMENT_TEAM = [A-Z0-9]' Maskoret.xcodeproj/project.pbxproj | sed 's/.*= \([A-Z0-9]*\);/\1/')
+    echo
+    echo "✖ Xcode לא מחובר לחשבון Apple שחותם על האפליקציה (צוות $TEAM)."
+    echo "  פותח את Xcode. שם: Xcode ← Settings ← Accounts ← + ← Apple ID, והתחבר עם החשבון של הצוות הזה"
+    echo "  (אם החשבון כבר ברשימה עם אזהרה — בחר בו והתחבר מחדש). אחר כך הרץ את הסקריפט שוב."
+    open -a "$(dirname "$(dirname "$DEVELOPER_DIR")")" >/dev/null 2>&1 || true
+  fi
+  rm -f "$LOG"
+  exit 1
+fi
+rm -f "$LOG"
 
 APP="$(ls -d "$BUILD_DIR"/Build/Products/Release-iphoneos/*.app | head -1)"
 echo "▶ מתקין על האייפון…"
